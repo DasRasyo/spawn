@@ -1,6 +1,6 @@
 /** Offline validator for SPAWN connector manifests (`spawn.connector-manifest.v1`). */
 import { constants } from 'node:fs';
-import { lstat, open, readdir, readFile } from 'node:fs/promises';
+import { lstat, open, readdir, readFile, stat as statPath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -297,7 +297,11 @@ async function discoverConnectorFiles(connectorsDir) {
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     // A skipped host folder would let --all pass without checking it, so a
     // symlinked folder or a missing or non-regular manifest fails the scan.
-    if (entry.isSymbolicLink()) throw new Error(`connector_entry_symlink:${entry.name}`);
+    if (entry.isSymbolicLink()) {
+      const target = await statPath(join(connectorsDir, entry.name)).catch(() => undefined);
+      if (target?.isDirectory()) throw new Error(`connector_entry_symlink:${entry.name}`);
+      continue;
+    }
     if (!entry.isDirectory()) continue;
     const candidate =
       entry.name === 'template'
