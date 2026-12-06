@@ -295,17 +295,23 @@ async function discoverConnectorFiles(connectorsDir) {
   const entries = await readdir(connectorsDir, { withFileTypes: true });
   const files = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    // A skipped host folder would let --all pass without checking it, so a
+    // symlinked folder or a missing or non-regular manifest fails the scan.
+    if (entry.isSymbolicLink()) throw new Error(`connector_entry_symlink:${entry.name}`);
+    if (!entry.isDirectory()) continue;
     const candidate =
       entry.name === 'template'
         ? join(connectorsDir, entry.name, 'connector.example.json')
         : join(connectorsDir, entry.name, 'connector.json');
+    let stat;
     try {
-      const stat = await lstat(candidate);
-      if (stat.isFile()) files.push(candidate);
+      stat = await lstat(candidate);
     } catch (err) {
-      if (err?.code !== 'ENOENT') throw err;
+      if (err?.code === 'ENOENT') throw new Error(`connector_manifest_missing:${entry.name}`);
+      throw err;
     }
+    if (!stat.isFile()) throw new Error(`connector_manifest_not_regular:${entry.name}`);
+    files.push(candidate);
   }
   return files;
 }
