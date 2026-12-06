@@ -259,6 +259,32 @@ export function validateConnectorManifest(manifest, allowedScopes) {
   };
 }
 
+/** Throw on the first object key that appears twice in one object, at any
+ * depth. JSON.parse keeps only the last copy, so the checker would validate a
+ * different manifest than a reader that keeps the first (or a reviewer reading
+ * the file top-down). `text` must already be valid JSON. */
+export function assertNoDuplicateKeys(text) {
+  const stack = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"') {
+      let end = i + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top?.keys && top.expectingKey) {
+        const key = JSON.parse(text.slice(i, end + 1));
+        if (top.keys.has(key)) throw new Error(`manifest_duplicate_key:${key}`);
+        top.keys.add(key);
+        top.expectingKey = false;
+      }
+      i = end;
+    } else if (ch === '{') stack.push({ keys: new Set(), expectingKey: true });
+    else if (ch === '[') stack.push({});
+    else if (ch === '}' || ch === ']') stack.pop();
+    else if (ch === ',' && stack[stack.length - 1]?.keys) stack[stack.length - 1].expectingKey = true;
+  }
+}
+
 export async function readConnectorFileBounded(filePath) {
   const info = await lstat(filePath);
   if (!info.isFile()) throw new Error('file_not_regular');
@@ -281,12 +307,16 @@ export async function readConnectorFileBounded(filePath) {
     if (slice.length >= 3 && slice[0] === 0xef && slice[1] === 0xbb && slice[2] === 0xbf) {
       throw new Error('invalid_json');
     }
+    let text;
+    let manifest;
     try {
-      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(slice);
-      return JSON.parse(text);
+      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(slice);
+      manifest = JSON.parse(text);
     } catch {
       throw new Error('invalid_json');
     }
+    assertNoDuplicateKeys(text);
+    return manifest;
   } finally {
     await handle.close();
   }

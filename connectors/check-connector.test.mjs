@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CONNECTOR_SCHEMA_VERSION,
   SPAWN_MCP_ENDPOINT,
+  assertNoDuplicateKeys,
   readConnectorFileBounded,
   validateConnectorManifest,
 } from './check-connector.mjs';
@@ -218,5 +219,37 @@ test('rejects non-canonical loopback http redirect URIs and accepts canonical on
       /redirect_uri_non_canonical/,
       nonCanonical,
     );
+  }
+});
+
+test('refuses a manifest that repeats a key, which JSON.parse would silently collapse', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spawn-connector-dup-'));
+  try {
+    // JSON.parse keeps the last "status", so the checker sees "documented" and
+    // skips the verified rules, while a reader that keeps the first copy (or a
+    // reviewer reading top-down) sees a "verified" host with no client_id.
+    const base = JSON.stringify(makeManifest({ client_id: null }), null, 2);
+    const duplicated = base.replace('{\n', '{\n  "status": "verified",\n');
+    assert.equal(JSON.parse(duplicated).status, 'documented');
+    const escaped = base.replace('{\n', '{\n  "st\\u0061tus": "verified",\n');
+    const dupPath = join(dir, 'duplicate.json');
+    const escapedPath = join(dir, 'escaped.json');
+    const validPath = join(dir, 'valid.json');
+    writeFileSync(dupPath, duplicated);
+    writeFileSync(escapedPath, escaped);
+    // Keys that only appear inside string values, and the same key in sibling
+    // places, are not duplicates.
+    writeFileSync(
+      validPath,
+      JSON.stringify(makeManifest({ display_name: 'Example "status": {"status": 1}, \\' }), null, 2),
+    );
+
+    await assert.rejects(() => readConnectorFileBounded(dupPath), /manifest_duplicate_key:status/);
+    await assert.rejects(() => readConnectorFileBounded(escapedPath), /manifest_duplicate_key:status/);
+    assert.equal((await readConnectorFileBounded(validPath)).display_name, 'Example "status": {"status": 1}, \\');
+    assert.doesNotThrow(() => assertNoDuplicateKeys('{"a":{"b":1,"c":[{"b":2},{"b":3}]},"b":{"a":1}}'));
+    assert.throws(() => assertNoDuplicateKeys('{"a":[{"b":1,"b":2}]}'), /manifest_duplicate_key:b/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
