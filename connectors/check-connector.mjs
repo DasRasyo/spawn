@@ -90,17 +90,7 @@ function validateRedirectUri(raw, loopbackMode) {
     throw new Error('redirect_uri_components_forbidden');
   }
   if (url.protocol === 'https:') {
-    const host = url.hostname.endsWith('.') ? url.hostname.slice(0, -1) : url.hostname;
-    if (
-      !host ||
-      host === 'localhost' ||
-      host.endsWith('.localhost') ||
-      /^127\.\d+\.\d+\.\d+$/.test(host) ||
-      host === '0.0.0.0' ||
-      host === '[::1]' ||
-      host === '[::]' ||
-      host.endsWith('.invalid')
-    ) {
+    if (isReservedHttpsHost(url.hostname)) {
       throw new Error('redirect_uri_https_host_invalid');
     }
     if (url.href !== raw) throw new Error('redirect_uri_non_canonical');
@@ -121,6 +111,23 @@ function validateRedirectUri(raw, loopbackMode) {
     return port;
   }
   throw new Error('redirect_uri_protocol_invalid');
+}
+
+// An https URL in a manifest must name a public host. A trailing root dot is
+// the same DNS name, and loopback is the whole 127.0.0.0/8 range plus the
+// unspecified addresses, so redirect_uris and docs_url share this list.
+function isReservedHttpsHost(hostname) {
+  const host = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
+  return (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    /^127\.\d+\.\d+\.\d+$/.test(host) ||
+    host === '0.0.0.0' ||
+    host === '[::1]' ||
+    host === '[::]' ||
+    host.endsWith('.invalid')
+  );
 }
 
 export function validateConnectorManifest(manifest, allowedScopes) {
@@ -273,13 +280,7 @@ export function validateConnectorManifest(manifest, allowedScopes) {
     docsUrl.username ||
     docsUrl.password ||
     docsUrl.href !== docsUrlRaw ||
-    !docsUrl.hostname ||
-    docsUrl.hostname === 'localhost' ||
-    docsUrl.hostname === 'localhost.' ||
-    docsUrl.hostname === '127.0.0.1' ||
-    docsUrl.hostname === '[::1]' ||
-    docsUrl.hostname.endsWith('.localhost') ||
-    docsUrl.hostname.endsWith('.invalid')
+    isReservedHttpsHost(docsUrl.hostname)
   ) {
     throw new Error('docs_url_invalid');
   }

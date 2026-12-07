@@ -456,6 +456,14 @@ test('rejects loopback, reserved and non-canonical docs_url values', () => {
     'https://foo.localhost/docs',
     'https://foo.invalid/docs',
     'https://example.com/a b',
+    // The same reserved hosts redirect_uris refuse: all of 127.0.0.0/8, the
+    // unspecified addresses, and reserved names with a trailing root dot.
+    'https://127.0.0.2/docs',
+    'https://127.1.2.3/docs',
+    'https://0.0.0.0/docs',
+    'https://[::]/docs',
+    'https://foo.localhost./docs',
+    'https://foo.invalid./docs',
   ]) {
     assert.throws(
       () => validateConnectorManifest(makeManifest({ docs_url }), ALLOWED_SCOPES),
