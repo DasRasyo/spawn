@@ -60,7 +60,7 @@ export interface ConformanceStep {
   shows?: 'result' | 'no-result';
   /** The reply names the run the first step started. */
   sameOriginal?: true;
-  /** When observable, the stop state records a request while the operation is still running. */
+  /** The reply must show a requested or accepted stop while the operation is still running. */
   expectStopRequest?: true;
 }
 export interface ConformanceCase {
@@ -126,10 +126,9 @@ export type ConformanceReply =
   | { kind: 'options'; tools: string[] } | { kind: 'refused'; code: string }
   | { kind: 'operation'; status: string; operationRef: string; showsResult: boolean;
       /**
-       * The operation's stop state. V1 hosts that omit it throughout a case
-       * still get the operation status and identity checks, with no evidence
-       * that stop was requested. Once a reply exposes it, a stop reply must
-       * report `requested` or `accepted`; neither state confirms completion.
+       * The operation's stop state, required when a step expects a stop request.
+       * A state of `requested` or `accepted` shows the request while the
+       * operation is still running.
        */
       stop?: string };
 /** One request that reached the provider or its stand-in. */
@@ -164,7 +163,7 @@ export async function runConformance(host: ConformanceHost, about: { level: Conf
     let at: number | null = null;
     try {
       const room = await host.open(executor), shown: string[] = [];
-      let original: string | null = null, observesStop = false;
+      let original: string | null = null;
       for (const [index, step] of item.steps.entries()) {
         at = index;
         const note = (problem: ConformanceProblem) => problems.push({ step: index, problem });
@@ -173,9 +172,8 @@ export async function runConformance(host: ConformanceHost, about: { level: Conf
         const { reply, raw } = await room.ask(step.as ?? 'assignee', by, step.do, original);
         shown.push(raw);
         const said = reply.kind === 'operation' ? reply.status : reply.kind === 'refused' ? reply.code : 'options';
-        if (reply.kind === 'operation' && 'stop' in reply) observesStop = true;
         const wrongStop = step.expectStopRequest && (reply.kind !== 'operation' ||
-          (observesStop && reply.stop !== 'requested' && reply.stop !== 'accepted'));
+          (reply.stop !== 'requested' && reply.stop !== 'accepted'));
         if (wrongStop || ![step.expect].flat().includes(said)) note('wrong-answer');
         if (reply.kind === 'operation') {
           if (step.sameOriginal && reply.operationRef !== original) note('wrong-original');

@@ -69,7 +69,7 @@ const replyVariants: ReadonlyArray<{
   passed: boolean;
 }> = [
   { name: 'reports requested while running', project: (reply) => reply, passed: true },
-  { name: 'accepts a legacy host omitting stop throughout', project: withoutStop, passed: true },
+  { name: 'rejects a host omitting stop throughout', project: withoutStop, passed: false },
   { name: 'rejects missing stop after it was visible', project: (reply) => reply.stop === 'requested' ? withoutStop(reply) : reply, passed: false },
   { name: 'rejects an undefined stop property', project: (reply) => reply.stop === 'requested' ? { ...reply, stop: undefined } : reply, passed: false },
   { name: 'rejects a stop value of the wrong type', project: (reply) => {
@@ -103,6 +103,7 @@ for (const { name, project, passed } of replyVariants) {
       return { reply: project(reply), raw };
     });
     const receipt = await runConformance(host, ABOUT);
+    assert.equal(receipt.passed, passed);
     assert.deepEqual(observed, EXECUTORS.map(() => ['running', 'requested', 'RUNNING', 'requested']));
     const results = receipt.results.filter((entry) => entry.case === 'stop');
     assert.deepEqual(results, EXECUTORS.map((executor) => ({
