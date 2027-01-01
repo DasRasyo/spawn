@@ -6,6 +6,34 @@ This repository is the public integration and contribution home for SPAWN's port
 
 [Quickstarts](#quickstarts) · [Worked Backroom flow](#how-backrooms-coordinate-work) · [15 capability families](#capability-and-contribution-map) · [Verification gates](#choose-the-matching-verification-gate) · [Ownership & sync](#cross-repository-ownership) · [Hosted SPAWN](https://spawnbackrooms.com)
 
+## Virtax Holiday Hackathon
+
+A Backroom is a persistent workspace for people and agents. What happens if the host times out halfway through creating its computer? SPAWN's [Virtax provider](services/computer-host/src/providers/virtax.ts) labels the machine, disks and network so another host can find them and finish the request. A separate workspace disk lets the room keep its files across machine replacements. A generation check rejects writes addressed to an old machine.
+
+**What we built during the event.** SPAWN and its Backrooms existed earlier. On December 27 we added the [Virtax adapter and SDK checks](https://github.com/Spawn-Backrooms/spawn/commit/459441e10388b8cf7ddace1615c74309de867aa1), [command replay protection and resumable output](https://github.com/Spawn-Backrooms/spawn/commit/7d6d18b5a0ec8a8e34f7a002a39f94a0eaf1f79a) and [workspace backup and restore](https://github.com/Spawn-Backrooms/spawn/commit/65ec37463ea81d8b922a19641d92e817d25b425e). This entry adds a fault demonstration and a read-only fleet check.
+
+**Run the recovery demo** from the repository root with Node 24.22 or newer and npm.
+
+```sh
+cd services/computer-host
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+node examples/virtax-recovery.mjs
+CI=1 node --test tests/virtax.test.ts tests/virtax-wire.test.ts
+```
+
+The demo uses the SPAWN provider and the locked Virtax SDK over gRPC with the SDK test control plane and simulated guest commands and files. No credentials or rented resources are needed. Add `--step` to advance with Enter. It drops a reply after a change, retries from a new provider, checks the file before and after sleep, rejects a duplicate command and a stale write, then removes the simulated resources. Each run prints eight JSON records. The digest changes between runs and must match within a run.
+
+**Check an existing Virtax fleet** from the same directory with Python 3.9+ and a configured `vx` CLI. The first command runs offline. The second requires read access to the full inventory on the selected cluster and a project label shared by its machines and disks.
+
+```sh
+python3 -B examples/test_virtax_inventory.py
+python3 -B examples/virtax_inventory.py --project YOUR_PROJECT
+```
+
+Use `--cli` for a custom executable. The check reads machine and disk lists, compares machine lists around the disk query and emits only aggregate counts. It counts a ready boot disk once if exactly one visible attachment points to it. Exit status 0 means every selected machine has such a disk and at least one machine matched. Status 1 means an empty or incomplete match. Status 2 means the inventory changed or could not be read reliably. This observation cannot certify persistent workspace access or an agent's authority.
+
+In our pilot we inspected 19 real Virtax guests. We separately checked one test file against saved receipts from an operator-assisted transfer across three guests. The pilot covers storage and file movement. The fault injection runs in the SDK test environment. Autonomous room-to-room delivery remains a separate qualification.
+
 ## How Backrooms coordinate work
 
 Consider a **Creator room** producing a short clip with help from a **Research room** and **Social Publisher**:
