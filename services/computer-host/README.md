@@ -2,7 +2,7 @@
 
 The service that will run beside virtax and give every Backroom a computer. [The specification](../../docs/backroom-computers.md) says what it does and why.
 
-**It is being built, and it runs nowhere.** Nothing here was run on a real server.
+The provider and host have passed tests against the SDK test control plane. The [fleet checks](../../README.md#virtax-holiday-hackathon) are separate. They do not qualify this host for a live deployment.
 
 | Part | File | State |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ The contract with SPAWN is not copied here: [`src/contract.ts`](src/contract.ts)
 - **It is found again by label.** Every machine, disk, network and point carries the computer, its generation, the operation and the time it was made. A change whose answer was lost is looked up, never repeated blindly.
 - **Nothing may get out.** A machine's network is always given outright as closed, because virtax allows whatever isn't said.
 - **A template starts small** and grows after it starts, because a machine made from a point has the point's size. A point from another virtax version isn't used.
-- **It refuses a version it wasn't tested with.** The one it was tested with is 0.1.23, with virtax's [SDK](https://www.npmjs.com/package/virtax).
+- **It checks the cluster build.** Both services pin the [Virtax SDK](https://www.npmjs.com/package/virtax) at 0.1.28. The host compares the build ID reported by the cluster with the release manifests for [0.1.28](https://storage.googleapis.com/virtax-releases/releases/0.1.28/manifest.json) and [0.1.23](https://storage.googleapis.com/virtax-releases/releases/0.1.23/manifest.json). It refuses an unknown build or a cluster with differing nodes. Templates retain the original build ID.
 
 What virtax's test control plane can't show, and a real server has to: that labels show at once after a lost answer, that a disk is let go in time, how long anything takes, and that a machine really is alone.
 

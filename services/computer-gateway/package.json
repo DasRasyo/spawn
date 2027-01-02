@@ -14,7 +14,7 @@
     "check": "npm run check:types && npm test"
   },
   "dependencies": {
-    "virtax": "0.1.23"
+    "virtax": "0.1.28"
   },
   "devDependencies": {
     "@types/node": "26.1.2",

@@ -10,27 +10,49 @@ This repository is the public integration and contribution home for SPAWN's port
 
 A Backroom is a persistent workspace for people and agents. What happens if the host times out halfway through creating its computer? SPAWN's [Virtax provider](services/computer-host/src/providers/virtax.ts) labels the machine, disks and network so another host can find them and finish the request. A separate workspace disk lets the room keep its files across machine replacements. A generation check rejects writes addressed to an old machine.
 
-**What we built during the event.** SPAWN and its Backrooms existed earlier. On December 27 we added the [Virtax adapter and SDK checks](https://github.com/Spawn-Backrooms/spawn/commit/459441e10388b8cf7ddace1615c74309de867aa1), [command replay protection and resumable output](https://github.com/Spawn-Backrooms/spawn/commit/7d6d18b5a0ec8a8e34f7a002a39f94a0eaf1f79a) and [workspace backup and restore](https://github.com/Spawn-Backrooms/spawn/commit/65ec37463ea81d8b922a19641d92e817d25b425e). This entry adds a fault demonstration and a read-only fleet check.
+**What we built during the event.** SPAWN and its Backrooms existed earlier. On December 27 we added the [Virtax adapter and SDK checks](https://github.com/Spawn-Backrooms/spawn/commit/459441e10388b8cf7ddace1615c74309de867aa1), [command replay protection and resumable output](https://github.com/Spawn-Backrooms/spawn/commit/7d6d18b5a0ec8a8e34f7a002a39f94a0eaf1f79a) and [workspace backup and restore](https://github.com/Spawn-Backrooms/spawn/commit/65ec37463ea81d8b922a19641d92e817d25b425e). This entry adds a recovery demo, a fleet check and a way to verify an artifact on one or two running guests.
 
-**Run the recovery demo** from the repository root with Node 24.22 or newer and npm.
+### Run the recovery demo locally
+
+Use Linux, Node 24.22 or newer and npm. From a new directory, run the following commands. If you already have a checkout, start at the repository root and skip the first two lines.
 
 ```sh
+git clone --depth 1 https://github.com/Spawn-Backrooms/spawn.git
+cd spawn
 cd services/computer-host
 npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 node examples/virtax-recovery.mjs
 CI=1 node --test tests/virtax.test.ts tests/virtax-wire.test.ts
 ```
 
-The demo uses the SPAWN provider and the locked Virtax SDK over gRPC with the SDK test control plane and simulated guest commands and files. No credentials or rented resources are needed. Add `--step` to advance with Enter. It drops a reply after a change, retries from a new provider, checks the file before and after sleep, rejects a duplicate command and a stale write, then removes the simulated resources. Each run prints eight JSON records. The digest changes between runs and must match within a run.
+The SPAWN provider calls the locked Virtax SDK over gRPC. The SDK test control plane and simulated guests require no credentials or rented resources. Add `--step` to advance with Enter. Expect eight records. After a lost reply, a fresh provider recovers one machine with two disks and one network. The file digest survives sleep and wake. A duplicate command appends no second line, an obsolete writer is refused, and cleanup leaves zero resources.
 
-**Check an existing Virtax fleet** from the same directory with Python 3.9+ and a configured `vx` CLI. The first command runs offline. The second requires read access to the full inventory on the selected cluster and a project label shared by its machines and disks.
+### Check the CLI integration locally
+
+Stay in `services/computer-host`. The Python 3.9+ tests run offline with no dependencies. The last command also needs Node, the packages installed above and the official [vx 0.1.28](https://github.com/boxd-sh/virtax/releases/tag/v0.1.28) executable on your path. It connects the real CLI to simulated guests on loopback port 7400. A matching pair must pass and a one-byte change must fail. It stops if the port is busy.
 
 ```sh
 python3 -B examples/test_virtax_inventory.py
-python3 -B examples/virtax_inventory.py --project YOUR_PROJECT
+python3 -B examples/test_virtax_readback.py
+node examples/virtax-readback-wire.mjs
 ```
 
-Use `--cli` for a custom executable. The check reads machine and disk lists, compares machine lists around the disk query and emits only aggregate counts. It counts a ready boot disk once if exactly one visible attachment points to it. Exit status 0 means every selected machine has such a disk and at least one machine matched. Status 1 means an empty or incomplete match. Status 2 means the inventory changed or could not be read reliably. This observation cannot certify persistent workspace access or an agent's authority.
+### Verify a file on an existing Virtax guest
+
+These Python commands use the configured `vx` directly, independently of the Node demo. Use a trusted CLI and an authorized cluster. The [0.1.28 release manifest](https://storage.googleapis.com/virtax-releases/releases/0.1.28/manifest.json) names two different identifiers. The CLI release is `0.1.28` and the cluster build is `c4473dc9b62ba4b2`. The file check verifies both and refuses mixed builds.
+
+From the same directory, supply the exact project label, running machine ID, canonical absolute path of a non-sensitive sample file and its SHA-256 from an independent receipt. Keep these inputs private. The file must be 1 byte to 1 MiB. Only an existing guest with read access is needed.
+
+```sh
+python3 -B examples/virtax_readback.py --project "$PROJECT" --machine "$MACHINE" \
+  --file "$GUEST_FILE" --sha256 "$EXPECTED_SHA256"
+```
+
+Add `--peer "$PEER"` to check a second guest on the same project, and `--peer-file "$PEER_FILE"` if its path differs. Success returns the time, release, build, guest count, byte count, digest and `match: true`. The check observes matching bytes on distinct machines and boot disks. It does not transfer files, start guests, establish which disk backs the path or prove who performed a handoff. Exit 1 means a check failed. Exit 2 means invalid arguments or unavailable data.
+
+For a single guest, add `--watch-resume 120` to verify the file before and after an operator-controlled hibernation. Once the first read passes, the command waits for a stable hibernated state and then a stable running state. Keep the guest asleep until the second prompt appears. Both transitions must be observed within the window (1–600 seconds). Neither the verifier nor its tests change guest power. A passing report includes both timestamps, the observed phases and `sameBootDisk`. This checks the boot disk identity and file bytes. It cannot attest to in-memory process continuity.
+
+For a separate fleet count, use `python3 -B examples/virtax_inventory.py --project "$PROJECT"` with full read access to the cluster inventory. Machines and disks must share the project label. The command checks for a single ready boot disk per machine, unique across visible attachments. It reports aggregate counts only. Exit 1 means an empty or incomplete match, and exit 2 means the inventory changed or could not be read reliably. Both Python tools accept `--cli` for a custom executable.
 
 In our pilot we inspected 19 real Virtax guests. We separately checked one test file against saved receipts from an operator-assisted transfer across three guests. The pilot covers storage and file movement. The fault injection runs in the SDK test environment. Autonomous room-to-room delivery remains a separate qualification.
 

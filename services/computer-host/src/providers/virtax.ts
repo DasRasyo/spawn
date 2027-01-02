@@ -28,10 +28,17 @@ export type VirtaxClient = {
   close: Client["close"];
 };
 
-/** The versions this code was tested with, on virtax's own fake. */
-export const TESTED_VIRTAX = ["0.1.23"] as const;
+/** Release numbers identify the SDK and installer. Cluster.Version returns the
+ * build from https://storage.googleapis.com/virtax-releases/releases/<release>/manifest.json.
+ * Keep the actual build on templates, including during a rolling upgrade. */
+const CLUSTER_BUILDS = {
+  "0.1.23": "517bf4dd52412aa4",
+  "0.1.28": "c4473dc9b62ba4b2",
+} as const;
+export const TESTED_VIRTAX: readonly string[] = Object.keys(CLUSTER_BUILDS);
 
 export interface VirtaxOptions {
+  /** Explicit cluster build IDs for a test control plane. Replaces the default list. */
   tested?: readonly string[];
   now?: () => number;
   /** How long to wait for a machine, disk or point before the operation is tried again. */
@@ -89,7 +96,7 @@ export class VirtaxProvider implements ComputerProvider {
 
   constructor(client: VirtaxClient, options: VirtaxOptions = {}) {
     this.client = client;
-    this.tested = options.tested ?? TESTED_VIRTAX;
+    this.tested = options.tested ?? Object.values(CLUSTER_BUILDS);
     this.now = options.now ?? Date.now;
     this.waitMs = options.waitMs ?? 120_000;
   }
