@@ -2,7 +2,7 @@
 # docs/virtax-server.md says how. The filled-in file stays off Git.
 [release]
 url = "https://storage.googleapis.com/virtax-releases"
-version = "0.1.23"                       # the version that the host was tested with
+version = "0.1.28"                       # the version that the host was tested with
 
 [cluster]
 ssh = "SSH_USER@ADDRESS"

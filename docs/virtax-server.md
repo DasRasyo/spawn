@@ -64,7 +64,7 @@ export PATH="$HOME/.local/bin:$PATH" VIRTAX_API=$ADDRESS VIRTAX_API_KEY="$(cat .
 vx node list; vx cluster version
 ```
 
-**Good:** `ctl-0`, `worker-0` and `ingress-0` are `alive`, and the version is the one in `cluster.toml`.
+**Good:** `ctl-0`, `worker-0` and `ingress-0` are `alive`, and all nodes agree on the cluster build. Compare `vx cluster version` with the `cluster` field in the [release manifest](https://storage.googleapis.com/virtax-releases/releases/0.1.28/manifest.json). For release `0.1.28` in `cluster.toml`, that build is `c4473dc9b62ba4b2`. The local CLI reports its own release via `vx version`.
 
 **`.virtax-state/` holds the keys to everything on this server.** Copy it and `cluster.toml` to your secret store now. They never go into Git, a message or a picture.
 
@@ -379,7 +379,7 @@ Machines run on, and commands with them. What was under way is picked up from th
 
 **virtax.** A single server can't be upgraded while machines run on it, and a sleeping one may not wake under the new version.
 
-1. In this repository, raise `virtax` in both services' `package.json` and lockfiles, and add the version to `TESTED_VIRTAX`. All checks have to pass. Read virtax's release notes for every version between.
+1. In this repository, raise `virtax` in both services' `package.json` and lockfiles, and add the release and its manifest cluster ID to `CLUSTER_BUILDS` in the host provider. All checks have to pass. Read virtax's release notes for every version between.
 2. Try it on a server without rooms: steps 2, 6 and 7. The host refuses a version that isn't on its list, and `qualify.ts` runs on any.
 3. Empty the server, and stop the host.
 4. Change `version` in `cluster.toml`, get the `virtax-install` of that release, and run `up`.
